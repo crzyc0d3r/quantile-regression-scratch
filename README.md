@@ -1,38 +1,30 @@
-# quantile-regression-scratch
+# Quantile regression from scratch
 
 Quantile regression implemented from scratch: the pinball loss minimized with `scipy.optimize.minimize`, sweeping five quantile levels to trace out a conditional distribution.
 
 Ordinary least squares answers one question — the conditional **mean** of y given x. Plenty of real questions are about the edges instead: the 95th percentile of latency, the 5th percentile of revenue, the spread of delivery times as load grows. When noise is heteroscedastic (its scale changes with x), the mean line is at its least informative, because no single line describes both the center and the widening spread.
 
-Quantile regression fixes this by swapping the squared error for the **pinball loss**. For target quantile `w` and residual `r = y − ŷ`:
+Quantile regression minimizes the **pinball loss**. For target quantile $`w`$ and residual $`r=y-\hat y`$, the loss is
 
+```math
+\ell_w(r)=w\max(r,0)+(1-w)\max(-r,0)
 ```
-loss_w(r) = w · r        if r ≥ 0    (under-prediction)
-          = (w − 1) · r  if r < 0    (over-prediction)
-```
 
-The asymmetry is the entire mechanism. At `w = 0.9`, under-predicting costs 9× more than over-predicting, so the optimizer pushes the line up until only about 10% of points sit above it. As `w` increases, the fitted line moves upward toward higher quantiles — fitting several values of `w` yields a fan of lines that describes the whole conditional distribution, not just its center.
+At $`w=0.9`$, an underprediction costs nine times as much as an overprediction of the same size. The fitted line should have about 90% of observations below it. Fitting several levels shows how the conditional spread varies with the input.
 
-Optimal weights come from `scipy.optimize.minimize` (Nelder–Mead by default, since the piecewise-linear objective has kinks that gradient-based methods dislike; the least-squares solution warm-starts the search). A fitted model is verified two ways: **coverage** (the share of points below the `w`-line should be ≈ `w`) and **monotonicity** (lines must not cross as `w` grows).
+The solver starts from the least-squares estimate and uses Nelder–Mead by default. Inspect **coverage** (the share of observations below each line) and **monotonicity** (whether higher quantiles stay above lower ones). Separate fits can cross, so check both properties.
 
 ## How it flows
 
-```mermaid
-flowchart LR
-    D["synthetic data<br/>y = 2x + 1 + noise(x)"] --> L["pinball_loss(y, ŷ, w)"]
-    L --> M["scipy.optimize.minimize<br/>(Nelder-Mead, OLS warm start)"]
-    M --> F["QuantileFit per w<br/>w ∈ {0.05, 0.25, 0.5, 0.75, 0.95}"]
-    F --> C["coverage check:<br/>P(y ≤ line) ≈ w"]
-    F --> P["fan chart:<br/>quantiles.png"]
-```
+![Quantile regression from scratch · Architecture and data flow](docs/architecture.svg)
 
 ## Code map
 
 | File | Responsibility |
 |------|----------------|
-| `quantile_regression.py` | The whole method: `pinball_loss` (asymmetric objective), `predict` (linear model), `fit_quantile` (one level, via `minimize`), `fit_quantiles` (the sweep), `coverage` (empirical validation) |
-| `demo.py` | Generates heteroscedastic data, fits the five levels, prints a coverage table, contrasts the median fit with OLS under pinball loss, saves `quantiles.png` |
-| `tests/test_quantile.py` | Asymmetry of the loss, parameter recovery, coverage ≈ w, monotone non-crossing lines, steeper upper-quantile slope under heteroscedastic noise |
+| [`quantile_regression.py`](quantile_regression.py) | The whole method: `pinball_loss` (asymmetric objective), `predict` (linear model), `fit_quantile` (one level, via `minimize`), `fit_quantiles` (the sweep), `coverage` (empirical validation) |
+| [`demo.py`](demo.py) | Generates heteroscedastic data, fits the five levels, prints a coverage table, contrasts the median fit with OLS under pinball loss, saves `quantiles.png` |
+| [`tests/test_quantile.py`](tests/test_quantile.py) | Asymmetry of the loss, parameter recovery, coverage ≈ w, monotone non-crossing lines, steeper upper-quantile slope under heteroscedastic noise |
 
 ## Run it
 
